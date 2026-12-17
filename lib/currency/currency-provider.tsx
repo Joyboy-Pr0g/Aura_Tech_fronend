@@ -37,8 +37,12 @@ function parseRate(value: number | string | null | undefined): number | null {
 
 function resolveInitialCurrency(canUseYer: boolean): DisplayCurrency {
   if (typeof window === 'undefined') return 'SAR';
-  const saved = localStorage.getItem(STORAGE_KEY);
-  if (saved === 'YER' && canUseYer) return 'YER';
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved === 'YER' && canUseYer) return 'YER';
+  } catch {
+    /* in-app browsers may block storage */
+  }
   return 'SAR';
 }
 
@@ -61,7 +65,11 @@ export function CurrencyProvider({
     (next: DisplayCurrency) => {
       const resolved = next === 'YER' && !canUseYer ? 'SAR' : next;
       setCurrencyState(resolved);
-      localStorage.setItem(STORAGE_KEY, resolved);
+      try {
+        localStorage.setItem(STORAGE_KEY, resolved);
+      } catch {
+        /* in-app browsers may block storage */
+      }
     },
     [canUseYer],
   );

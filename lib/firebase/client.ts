@@ -22,6 +22,23 @@ export function isFirebaseClientConfigured(): boolean {
   );
 }
 
+/**
+ * In-app browsers (Instagram, WhatsApp, Facebook, TikTok WebViews) lack
+ * navigator.serviceWorker / PushManager / Notification. Creating the messaging
+ * service there throws synchronously, which crashes the whole page.
+ */
+export function isPushMessagingSupported(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return 'serviceWorker' in navigator
+      && 'PushManager' in window
+      && 'Notification' in window
+      && firebase.messaging.isSupported();
+  } catch {
+    return false;
+  }
+}
+
 function ensureCompatApp(): firebase.app.App | null {
   if (!isFirebaseClientConfigured()) return null;
   if (firebase.apps.length > 0) return firebase.app();
@@ -61,7 +78,7 @@ async function getTokenWithRetry(
 }
 
 export async function requestPushToken(): Promise<string | null> {
-  if (typeof window === 'undefined' || !('Notification' in window)) return null;
+  if (!isPushMessagingSupported()) return null;
 
   const app = ensureCompatApp();
   const vapidKey = process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY?.trim();
@@ -87,10 +104,14 @@ export async function requestPushToken(): Promise<string | null> {
 export function subscribeForegroundMessages(
   handler: (payload: firebase.messaging.MessagePayload) => void,
 ): () => void {
-  if (typeof window === 'undefined' || !isFirebaseClientConfigured()) {
-    return () => undefined;
-  }
+  const noop = () => undefined;
+  if (!isFirebaseClientConfigured() || !isPushMessagingSupported()) return noop;
 
-  ensureCompatApp();
-  return firebase.messaging().onMessage(handler);
+  try {
+    ensureCompatApp();
+    return firebase.messaging().onMessage(handler);
+  } catch (error) {
+    console.warn('[FCM] Foreground messaging unavailable:', error);
+    return noop;
+  }
 }

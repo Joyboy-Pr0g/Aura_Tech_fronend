@@ -16,7 +16,9 @@ function getVisitorId(): string {
     }
     return id;
   } catch {
-    return crypto.randomUUID();
+    return typeof crypto?.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
   }
 }
 
@@ -39,7 +41,11 @@ function markPathLogged(pathname: string): void {
       sessionStorage.setItem(VISITED_PATHS_KEY, JSON.stringify(paths));
     }
   } catch {
-    sessionStorage.setItem(VISITED_PATHS_KEY, JSON.stringify([pathname]));
+    try {
+      sessionStorage.setItem(VISITED_PATHS_KEY, JSON.stringify([pathname]));
+    } catch {
+      /* in-app browsers may block storage */
+    }
   }
 }
 
